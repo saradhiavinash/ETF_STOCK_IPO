@@ -251,7 +251,7 @@ with tab3:
         sys.path.insert(0, ipo_path)
     
     from ipo_analyzer.modules.data.sheet_reader import load_ipos
-    from ipo_analyzer.modules.data.ipo_fetcher import get_mock_ipo_data
+    from ipo_analyzer.modules.data.ipo_fetcher import fetch_ipo_details, get_mock_ipo_data
     from ipo_analyzer.modules.analysis.ipo_analyzer import analyze_ipo
     import pandas as pd
     
@@ -266,9 +266,19 @@ with tab3:
         )
     else:
         rows_ipo = []
+        using_mock_data = False
+        
         for ipo in sheet_ipos:
             try:
-                data = get_mock_ipo_data(ipo["symbol"], ipo["company"])
+                # Try to fetch real data, fallback to mock if fetching fails
+                data = fetch_ipo_details(ipo["symbol"], ipo["company"])
+                # If no real data was fetched, use mock as fallback
+                if not data.get("_fetched_real_data", False):
+                    data = get_mock_ipo_data(ipo["symbol"], ipo["company"])
+                    using_mock_data = True
+                    data["_is_mock"] = True
+                else:
+                    data["_is_mock"] = False
                 analysis = analyze_ipo(data)
                 
                 rows_ipo.append({
@@ -320,6 +330,10 @@ with tab3:
                 return ""
             
             df_display_ipo = df_ipos.drop(columns=["_analysis", "_data"], errors="ignore")
+            
+            # Show warning if using mock data
+            if using_mock_data:
+                st.info("ℹ️ **Note**: Some IPO data is currently simulated (fetching from live sources may take time to implement for all IPOs). Real-time data will be fetched when available from IPO listing websites.")
             
             styled_ipo = (
                 df_display_ipo.style

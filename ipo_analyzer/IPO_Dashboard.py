@@ -51,11 +51,19 @@ st.divider()
 st.subheader(f"📊 IPO Analysis ({len(sheet_ipos)} IPOs)")
 
 rows = []
+using_mock_data = False
+
 for ipo in sheet_ipos:
     try:
-        # Fetch IPO details (currently using mock data - replace with real fetch_ipo_details)
-        # data = fetch_ipo_details(ipo["symbol"], ipo["company"])
-        data = get_mock_ipo_data(ipo["symbol"], ipo["company"])
+        # Fetch real IPO details with fallback to mock data
+        data = fetch_ipo_details(ipo["symbol"], ipo["company"])
+        # If no real data was fetched, use mock as fallback
+        if not data.get("_fetched_real_data", False):
+            data = get_mock_ipo_data(ipo["symbol"], ipo["company"])
+            using_mock_data = True
+            data["_is_mock"] = True
+        else:
+            data["_is_mock"] = False
         
         # Analyze IPO
         analysis = analyze_ipo(data)
@@ -126,6 +134,10 @@ def color_gmp(val):
 
 # Prepare display dataframe (drop internal columns)
 df_display = df_ipos.drop(columns=["_analysis", "_data"], errors="ignore")
+
+# Show warning if using mock data
+if using_mock_data:
+    st.info("ℹ️ **Note**: Some IPO data is currently simulated (fetching from live sources). Real-time data will be fetched when available from IPO listing websites.")
 
 styled = (
     df_display.style
