@@ -1,12 +1,30 @@
-# Session Memory — Updated 29 May 2026 (End of Session)
+# Session Memory — Updated 4 June 2026 (End of Session)
 
 ## Project
-- **App:** ETF Signal Dashboard — Streamlit
+- **ETF App:** ETF Signal Dashboard — Streamlit
+- **Stock App:** Long-Term Stock Prediction Dashboard — Streamlit
 - **Repo:** https://github.com/saradhiavinash/etf-trade-dashboard.git (branch: main)
 - **Live:** Streamlit Cloud (auto-deploys on push)
 - **Local:** `C:\Users\z003y41h\Desktop\Stock Trading`
 - **venv:** `.venv\Scripts\python.exe`
-- **HEAD:** `43275eb`
+- **ETF HEAD:** `43275eb`
+
+## Project Structure (Restructured June 4 2026)
+```
+Stock Trading/
+├── etf_screener/        ← existing ETF project (moved here)
+│   ├── dashboard.py     ← streamlit run etf_screener/dashboard.py
+│   ├── portfolio.json
+│   ├── modules/         (data_fetcher, technical_indicators, sentiment_analyzer, signal_engine)
+│   └── .streamlit/
+├── stock_predictor/     ← NEW long-term stock prediction (built June 4 2026)
+│   ├── app.py           ← streamlit run stock_predictor/app.py  (port 8502)
+│   ├── watchlist.json
+│   ├── modules/data/, analysis/, prediction/, risk/, reporting/
+│   └── .streamlit/
+├── .venv/               ← shared
+└── .env                 ← shared
+```
 
 ## Portfolio (from Google Sheet — auto-loaded every 60s)
 | ETF | Units | Avg Cost | Notes |
@@ -90,50 +108,63 @@
 - **Profit Booked (%):** `realized_pnl / (total_current_invested + sold_units_cost)` = wealth-level %
 - **Total Gain %:** `(unrealised + realised) / total_capital_deployed`
 
+---
 
-## Portfolio (from Google Sheet — auto-loaded every 60s)
-| ETF | Units | Avg Cost | Notes |
-|-----|-------|----------|-------|
-| HDFCSML250 | 131 | ₹150.96 | Sold 32 units @₹172.27 (profit booked) |
-| PSUBNKBEES | 364 | ₹97.51 | |
-| GOLDBEES | 193 | ₹126.64 | |
-| JUNIORBEES | 45 | ₹776.74 | -0.41%, Buy Prob 79% — hold/accumulate |
+## Stock Predictor (NEW — built June 4 2026)
 
-## Google Sheet
-- **URL:** https://docs.google.com/spreadsheets/d/1irjEYSjtaH60N_AcmPACxPvAbEmQwQzhgAYsPzSb6Iw/edit
-- **CSV export:** https://docs.google.com/spreadsheets/d/1irjEYSjtaH60N_AcmPACxPvAbEmQwQzhgAYsPzSb6Iw/export?format=csv
-- **Layout (no gid needed — first sheet):**
-  - Col 1=ETF symbol, 2=units, 3=avg_cost (Dashboard portfolio, rows 3+)
-  - Col 6=ETF symbol, 7=units_sold, 8=sell_price, 9=proceeds (Profit Booked section)
+### Google Sheet
+- **Edit:** https://docs.google.com/spreadsheets/d/1MMg1m4fb379v2Qn1HEain1akLY-HSy_bEHx2rQicWRg/edit
+- **CSV:** https://docs.google.com/spreadsheets/d/1MMg1m4fb379v2Qn1HEain1akLY-HSy_bEHx2rQicWRg/export?format=csv
+- **Layout:** identical to ETF screener format
+  - Row 2 = headers: "Stocks","Units","Avg price","Invested",_,"Stocks","Units","Avg price","Profit"
+  - Row 3+ = data (currently SIEMENS in row 3, no units/price filled yet)
+  - ColB=Symbol, ColC=Units, ColD=AvgPrice, ColG=PBSymbol, ColH=UnitsSold, ColI=SellPrice
 
-## Features Implemented (current)
-- ✅ Auto-load portfolio from Google Sheet (60s cache, fallback to portfolio.json)
-- ✅ Auto-load profit booked from Google Sheet
-- ✅ Summary bar: Total Invested, Current Value, Unrealised P&L, Profit Booked (₹ + % of total capital), Total Gain (Realised+Unrealised + %)
-- ✅ Profit Booked % = realized_pnl / (total_invested + sold_units_cost) — portfolio-level wealth view
-- ✅ Per-ETF mini cards with live price, P&L%, units, avg cost
-- ✅ Signals table with RSI, Buy Prob%, Signal, Sell Qty, Trail SL
-- ✅ NSE live price (primary), YF 15min delayed (fallback), EOD (last resort)
-- ✅ NaN guard for empty sheet cells
-- ✅ ALL_ETFS defined before load_portfolio (fixes Streamlit Cloud cache issue)
-- ✅ portfolio.json updated with all 4 ETFs as fallback
-- ✅ Edit My Portfolio section removed (sheet is source of truth)
-- ✅ Google Sheets link shown at bottom of dashboard
+### sheet_reader.py Key Functions
+- `load_sheet_stocks()` — all stocks from sheet (mirrors ETF screener's `load_sheet_etfs`)
+- `load_portfolio()` — units > 0 only
+- `load_profit_booked()` — cols 6, 7, 8
+- `stock_meta(sym)` — label, yf_symbol, risk, risk_color
+- `_fetch_raw()` / `_detect_columns()` — debug helpers
 
-## Features Lost in Revert (657685d) — NOT yet re-implemented
-- ❌ Buy Prob% fix (cheapness bonus requires neutral trend / score >= 0)
-- ❌ Risk-based tranche thresholds (Stable 8/12/18, Aggressive 12/18/25, Very Aggressive 15/22/30)
-- ❌ Tranche tracker (original_units, tranches_sold in portfolio)
-- ❌ Next Trigger column (next P&L% threshold + price)
+### Module Structure
+```
+stock_predictor/modules/
+  data/
+    price_fetcher.py        # yfinance OHLCV (2y history)
+    fundamental_fetcher.py  # P/E, ROE, EPS, revenue growth via yfinance
+    news_fetcher.py         # Google News RSS
+    macro_fetcher.py        # Nifty50 trend, USD/INR
+    sheet_reader.py         # Google Sheets reader
+  analysis/
+    technical.py            # RSI, MACD, EMA50/200, BB — score -3 to +3
+    fundamental.py          # Scoring 0-10 (P/E, ROE, EPS growth, debt)
+    sentiment.py            # VADER on news headlines
+    macro.py                # Macro score -1/0/+1
+  prediction/
+    score_engine.py         # Composite: Fund40% + Tech30% + Sent15% + Macro15%
+    price_target.py         # 12M target via Forward EPS × sector P/E
+    ml_model.py             # RandomForest (optional, not trained yet)
+  risk/
+    stop_loss.py            # ATR-based stop loss + 8% trailing stop
+    position_sizer.py       # Kelly criterion / fixed % sizing
+  reporting/
+    dashboard_ui.py         # Streamlit signal cards + table
+    exporter.py             # Excel + CSV export
+```
 
-## Key Technical Notes
-- NEVER mix string "—" with float columns in dataframes → Arrow serialization crash
-- NEVER use avg_cost=0 in portfolio → ZeroDivisionError
-- Always `math.isnan()` check after `float()` on sheet cells — NaN passes `<= 0` silently
-- Always validate with `ast.parse()` before committing
-- `save_portfolio()` removed — sheet is sole source of truth
+### Signal Weights
+| Layer | Weight | Range |
+|---|---|---|
+| Fundamental | 40% | 0–10 |
+| Technical | 30% | 0–10 (mapped from -3/+3) |
+| Sentiment | 15% | 0–10 (mapped from -1/+1) |
+| Macro | 15% | 0–10 (mapped from -1/+1) |
 
-## Realized P&L Calculation
-- **Correct:** `(sell_price - avg_cost) × units_sold` = actual profit earned
-- **Profit Booked %:** `realized_pnl / (total_current_invested + sold_units_cost)` = wealth-level %
-- **Total Gain %:** `(unrealised + realised) / total_capital_deployed`
+Actions: STRONG BUY (≥7.5) / BUY (≥6.0) / HOLD (≥4.5) / CAUTION (≥3.0) / AVOID (<3.0)
+
+### Stock Predictor — To Do
+- ❌ Wire `score_engine.py` into `app.py` for full signals table
+- ❌ Fix `use_container_width` deprecation → use `width='stretch'` / `width='content'`
+- ❌ Add more stocks to the Google Sheet (col B row 4+)
+- ❌ Train ML model (optional)

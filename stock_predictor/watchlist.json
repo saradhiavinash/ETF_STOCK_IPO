@@ -1,0 +1,30 @@
+[
+  {
+    "label": "Reliance Industries",
+    "nse_symbol": "RELIANCE.NS",
+    "bse_code": "500325",
+    "sector": "Energy / Conglomerate",
+    "risk": "Medium"
+  },
+  {
+    "label": "Infosys",
+    "nse_symbol": "INFY.NS",
+    "bse_code": "500209",
+    "sector": "IT",
+    "risk": "Medium"
+  },
+  {
+    "label": "HDFC Bank",
+    "nse_symbol": "HDFCBANK.NS",
+    "bse_code": "500180",
+    "sector": "Banking",
+    "risk": "Medium"
+  },
+  {
+    "label": "Apple Inc",
+    "nse_symbol": null,
+    "us_symbol": "AAPL",
+    "sector": "Technology",
+    "risk": "Low"
+  }
+]

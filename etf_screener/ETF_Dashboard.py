@@ -42,7 +42,7 @@ def etf_meta(sym):
 # ── Portfolio helpers ─────────────────────────────────────────
 GOOGLE_SHEET_CSV = (
     "https://docs.google.com/spreadsheets/d/"
-    "1irjEYSjtaH60N_AcmPACxPvAbEmQwQzhgAYsPzSb6Iw/export?format=csv"
+    "1S_pl68J22LP7lXZOJ1JxBLjFcTJJm9vuZZiEDUtx7ko/export?format=csv&gid=0"
 )
 PORTFOLIO_FILE = os.path.join(os.path.dirname(__file__), "portfolio.json")
 
@@ -316,32 +316,22 @@ if portfolio:
     total_realized_pct = round(total_realized / (total_invested + realized_cost_total) * 100, 2) if (total_invested + realized_cost_total) else 0
     total_pnl        = round(total_current - total_invested, 2)
     total_pnl_pct    = round(total_pnl / total_invested * 100, 2) if total_invested else 0
-    total_gain       = round(total_pnl + total_realized, 2)
-    total_gain_pct   = round(total_gain / (total_invested + realized_cost_total) * 100, 2) if (total_invested + realized_cost_total) else 0
     pnl_color    = "#28a745" if total_pnl >= 0 else "#dc3545"
     pnl_arrow    = "▲" if total_pnl >= 0 else "▼"
-    gain_color   = "#28a745" if total_gain >= 0 else "#dc3545"
-    gain_arrow   = "▲" if total_gain >= 0 else "▼"
 
     # Overall summary bar
-    bg    = "#d4edda" if total_gain >= 0 else "#f8d7da"
+    bg    = "#d4edda" if total_pnl >= 0 else "#f8d7da"
     realized_html = (
         f'<div><div style="font-size:0.8rem;color:#555">Profit Booked</div>'
         f'<div style="font-size:1.3rem;font-weight:700;color:#17a2b8">&#8377;{total_realized:,.0f} ({total_realized_pct}%)</div></div>'
     ) if total_realized else ""
     st.markdown(f'''
-    <div style="background:{bg};padding:14px 20px;border-radius:10px;border-left:6px solid {gain_color};display:flex;gap:40px;flex-wrap:wrap;margin-bottom:10px">
+    <div style="background:{bg};padding:14px 20px;border-radius:10px;border-left:6px solid {pnl_color};display:flex;gap:40px;flex-wrap:wrap;margin-bottom:10px">
         <div><div style="font-size:0.8rem;color:#555">Total Invested</div>
              <div style="font-size:1.3rem;font-weight:700">&#8377;{total_invested:,.0f}</div></div>
         <div><div style="font-size:0.8rem;color:#555">Current Value</div>
              <div style="font-size:1.3rem;font-weight:700">&#8377;{total_current:,.0f}</div></div>
-        <div><div style="font-size:0.8rem;color:#555">Unrealised P&amp;L</div>
-             <div style="font-size:1.3rem;font-weight:700;color:{pnl_color}">{pnl_arrow} &#8377;{abs(total_pnl):,.0f} ({abs(total_pnl_pct)}%)</div></div>
         {realized_html}
-        <div><div style="font-size:0.8rem;color:#555">Total Gain (Realised+Unrealised)</div>
-             <div style="font-size:1.3rem;font-weight:700;color:{gain_color}">{gain_arrow} &#8377;{abs(total_gain):,.0f} ({abs(total_gain_pct)}%)</div></div>
-        <div><div style="font-size:0.8rem;color:#555">Holdings</div>
-             <div style="font-size:1.3rem;font-weight:700">{len(summary_items)} ETFs</div></div>
     </div>
     ''', unsafe_allow_html=True)
 
@@ -350,21 +340,6 @@ if portfolio:
         with st.expander(f"📋 Profit Booked Details — ₹{total_realized:,.0f} ({total_realized_pct}%)", expanded=False):
             df_real = pd.DataFrame(realized_rows, columns=["Symbol", "Units Sold", "Sell Price (₹)", "Realised P&L (₹)", "Realised %"])
             st.dataframe(df_real, hide_index=True, use_container_width=True)
-
-    # Per-ETF mini cards
-    cols_s = st.columns(len(summary_items)) if len(summary_items) <= 4 else st.columns(4)
-    for i, (label, sym, price_p, pnl_pct, pnl_rs, units, avg) in enumerate(summary_items):
-        c = "#28a745" if pnl_pct >= 0 else "#dc3545"
-        a = "▲" if pnl_pct >= 0 else "▼"
-        with cols_s[i % len(cols_s)]:
-            st.markdown(f'''
-            <div style="background:#f8f9fa;border-radius:8px;padding:10px 14px;border-top:4px solid {c};margin-bottom:4px">
-                <div style="font-size:0.75rem;color:#666">{sym}</div>
-                <div style="font-size:1rem;font-weight:700">&#8377;{price_p}</div>
-                <div style="font-size:0.85rem;color:{c};font-weight:600">{a} {abs(pnl_pct)}% &nbsp;&middot;&nbsp; &#8377;{abs(pnl_rs):,.0f}</div>
-                <div style="font-size:0.75rem;color:#888">{units} units @ &#8377;{avg}</div>
-            </div>
-            ''', unsafe_allow_html=True)
 
 st.divider()
 
@@ -494,14 +469,6 @@ styled = (
 st.caption("💡 **Signal** = partial profit booking at 12% / 18% / 25% P&L.  **Sell Qty** = units to sell at this tranche.  **Trail SL** = 3% below 10-day high — exit if price falls here.")
 st.dataframe(styled, hide_index=True, use_container_width=True, height=380)
 
-# ── Portfolio source info ─────────────────────────────────────
-st.divider()
-st.info(
-    "📊 Portfolio is loaded automatically from your **[Google Sheet]("
-    "https://docs.google.com/spreadsheets/d/1irjEYSjtaH60N_AcmPACxPvAbEmQwQzhgAYsPzSb6Iw/edit)"
-    "** every 60 seconds. Edit the sheet and the dashboard will refresh automatically.",
-    icon="🔄",
-)
-
+# ── Footer ────────────────────────────────────────────────────
 st.divider()
 st.caption("For informational use only. Not financial advice.")
