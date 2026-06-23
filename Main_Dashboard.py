@@ -197,9 +197,9 @@ with tab2:
                     "RSI": sig["rsi"],
                     "Buy Prob %": sig["buy_prob"],
                     "Stop Loss": sl_price,
-                    "Target": tgt_price if tgt_price else "—",
-                    "52w Low": round(price_info.get("week52_low", 0), 2) if price_info.get("week52_low") else "—",
-                    "52w High": round(price_info.get("week52_high", 0), 2) if price_info.get("week52_high") else "—",
+                    "Target": f"{tgt_price:.2f}" if tgt_price else "—",
+                    "52w Low": f"{price_info.get('week52_low', 0):.2f}" if price_info.get("week52_low") else "—",
+                    "52w High": f"{price_info.get('week52_high', 0):.2f}" if price_info.get("week52_high") else "—",
                 })
             except Exception as e:
                 continue
@@ -286,12 +286,12 @@ with tab3:
                     "Symbol": data["symbol"],
                     "Status": data.get("status", "—"),
                     "Price Band": data.get("price_band", "—"),
-                    "Lot Size": data.get("lot_size", "—"),
+                    "Lot Size": str(data.get("lot_size", "—")),
                     "Min Invest": f"₹{data.get('min_investment', 0):,}" if data.get("min_investment") else "—",
-                    "GMP (₹)": data.get("gmp", "—"),
+                    "GMP (₹)": str(data.get("gmp", "—")),
                     "GMP %": f"{data.get('gmp_pct', 0)}%" if data.get("gmp_pct") is not None else "—",
                     "Subscription": f"{data.get('subscription_total', 0)}x" if data.get("subscription_total") else "—",
-                    "P/E": data.get("pe_ratio", "—"),
+                    "P/E": str(data.get("pe_ratio", "—")),
                     "Score": f"{analysis['score']}/100",
                     "Recommendation": analysis["action"],
                     "_analysis": analysis,
