@@ -30,22 +30,34 @@ def analyze_ipo(data: dict) -> dict:
     
     total_score = valuation_score + financial_score + subscription_score + gmp_score + risk_score
     
-    # Determine action
-    if total_score >= 75:
+    # Adjust for missing data - if we have very limited data, be more cautious
+    data_availability = sum([
+        1 if data.get("pe_ratio") else 0,
+        1 if data.get("gmp") else 0,
+        1 if data.get("subscription_total") else 0,
+        1 if data.get("price_band") else 0,
+    ])
+    
+    # If less than 2 fields available, reduce score (incomplete information)
+    if data_availability < 2:
+        total_score = int(total_score * 0.7)  # 30% penalty for missing data
+    
+    # Determine action - be clear and actionable
+    if total_score >= 70:
         action = "BUY"
-        recommendation = "Strong Buy — Attractive valuation with good fundamentals"
-    elif total_score >= 60:
+        recommendation = "✅ Strong Buy — Attractive opportunity with good metrics"
+    elif total_score >= 55:
         action = "BUY"
-        recommendation = "Buy — Good opportunity with reasonable risk"
-    elif total_score >= 45:
+        recommendation = "✅ Buy — Good opportunity, reasonable risk-reward"
+    elif total_score >= 40:
         action = "HOLD"
-        recommendation = "Hold/Watch — Mixed signals, consider market conditions"
-    elif total_score >= 30:
+        recommendation = "⚠️ Hold/Watch — Mixed signals, wait for more data or better entry"
+    elif total_score >= 25:
         action = "AVOID"
-        recommendation = "Avoid — Weak fundamentals or overvalued"
+        recommendation = "❌ Avoid — Weak metrics or overvalued"
     else:
         action = "AVOID"
-        recommendation = "Strong Avoid — High risk, poor metrics"
+        recommendation = "❌ Strong Avoid — High risk, poor fundamentals"
     
     # Build detailed breakdown
     details = _build_details(data, valuation_score, financial_score, subscription_score, gmp_score, risk_score)

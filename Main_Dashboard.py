@@ -269,8 +269,34 @@ with tab3:
         
         for ipo in sheet_ipos:
             try:
-                # Fetch real IPO data only (no mock fallback)
+                # Fetch real IPO data from web sources
                 data = fetch_ipo_details(ipo["symbol"], ipo["company"])
+                
+                # Override with manual data from sheet if provided (manual data takes priority)
+                if "manual_price_band" in ipo:
+                    data["price_band"] = ipo["manual_price_band"]
+                if "manual_lot_size" in ipo:
+                    data["lot_size"] = ipo["manual_lot_size"]
+                if "manual_gmp" in ipo:
+                    data["gmp"] = ipo["manual_gmp"]
+                if "manual_status" in ipo:
+                    data["status"] = ipo["manual_status"]
+                if "manual_subscription" in ipo:
+                    data["subscription_total"] = ipo["manual_subscription"]
+                if "manual_pe" in ipo:
+                    data["pe_ratio"] = ipo["manual_pe"]
+                
+                # Recalculate derived values if manual data was provided
+                if data.get("price_band") and data.get("lot_size"):
+                    import re
+                    prices = re.findall(r'\d+', str(data["price_band"]))
+                    if prices:
+                        upper_price = int(prices[-1])
+                        data["min_investment"] = upper_price * data["lot_size"]
+                        
+                        if data.get("gmp"):
+                            data["expected_listing"] = upper_price + data["gmp"]
+                            data["gmp_pct"] = round((data["gmp"] / upper_price) * 100, 1)
                 analysis = analyze_ipo(data)
                 
                 rows_ipo.append({
@@ -297,9 +323,9 @@ with tab3:
             
             def color_recommendation(val):
                 v = str(val)
-                if v == "BUY": return "color:#28a745;font-weight:700"
-                elif v == "HOLD": return "color:#fd7e14;font-weight:700"
-                elif v == "AVOID": return "color:#dc3545;font-weight:700"
+                if v == "BUY": return "background:#d4edda;color:#155724;font-weight:800;font-size:1.05em"
+                elif v == "HOLD": return "background:#fff3cd;color:#856404;font-weight:800;font-size:1.05em"
+                elif v == "AVOID": return "background:#f8d7da;color:#721c24;font-weight:800;font-size:1.05em"
                 return ""
             
             def color_status(val):
@@ -323,7 +349,7 @@ with tab3:
             
             df_display_ipo = df_ipos.drop(columns=["_analysis", "_data"], errors="ignore")
             
-            st.info("ℹ️ **Data Sources**: Attempting to fetch live IPO data from MoneyControl, InvestorGain, Chittorgarh & IPO listing sites. Fields showing '—' indicate data not yet available from these sources.")
+            st.info("ℹ️ **Data Sources**: Auto-fetching from NSE India, Zerodha, MoneyControl, InvestorGain. You can also add details manually in [Google Sheet columns C-I](https://docs.google.com/spreadsheets/d/1S_pl68J22LP7lXZOJ1JxBLjFcTJJm9vuZZiEDUtx7ko/edit#gid=1641153372) for missing fields.")
             
             styled_ipo = (
                 df_display_ipo.style

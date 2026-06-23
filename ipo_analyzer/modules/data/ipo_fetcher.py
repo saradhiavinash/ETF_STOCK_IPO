@@ -8,6 +8,214 @@ from bs4 import BeautifulSoup
 import streamlit as st
 from datetime import datetime
 import re
+import json
+
+
+def _fetch_from_nse(symbol: str, company: str) -> dict | None:
+    """
+    Fetch IPO data from NSE India.
+    https://www.nseindia.com/market-data/all-upcoming-issues-ipo
+    """
+    try:
+        # NSE requires headers to avoid blocking
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+            'Accept-Language': 'en-US,en;q=0.5',
+            'Referer': 'https://www.nseindia.com/',
+            'Connection': 'keep-alive',
+        }
+        
+        # First, get the main page to establish session
+        session = requests.Session()
+        session.get('https://www.nseindia.com/', headers=headers, timeout=10)
+        
+        # Now fetch the IPO data API endpoint
+        api_url = 'https://www.nseindia.com/api/ipo-current-issue'
+        response = session.get(api_url, headers=headers, timeout=10)
+        
+        if response.status_code != 200:
+            # Try the HTML page as fallback
+            html_url = 'https://www.nseindia.com/market-data/all-upcoming-issues-ipo'
+            response = session.get(html_url, headers=headers, timeout=10)
+            
+            if response.status_code != 200:
+                return None
+            
+            soup = BeautifulSoup(response.text, 'html.parser')
+            page_text = soup.get_text()
+            
+            # Search for IPO in page content
+            if symbol.upper() not in page_text.upper() and company.upper() not in page_text.upper():
+                return None
+            
+            data = {}
+            
+            # Find the section containing our IPO
+            lines = page_text.split('\n')
+            for i, line in enumerate(lines):
+                if symbol.upper() in line.upper() or company.upper() in line.upper():
+                    context = '\n'.join(lines[max(0, i-3):min(len(lines), i+15)])
+                    
+                    # Extract price band
+                    price_match = re.search(r'₹?\s*(\d{2,4})\s*[-–to]+\s*₹?\s*(\d{2,4})', context)
+                    if price_match:
+                        lower = int(price_match.group(1))
+                        upper = int(price_match.group(2))
+                        if 10 <= lower <= 10000 and 10 <= upper <= 10000 and upper > lower:
+                            data["price_band"] = f"{lower}-{upper}"
+                    
+                    # Extract lot size
+                    lot_match = re.search(r'\b(\d+)\s*(?:shares?|lots?)\b', context, re.I)
+                    if lot_match:
+                        lot_val = int(lot_match.group(1))
+                        if 10 <= lot_val <= 500:
+                            data["lot_size"] = lot_val
+                    
+                    # Extract dates
+                    date_match = re.findall(r'(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})', context)
+                    if len(date_match) >= 2:
+                        data["open_date"] = date_match[0]
+                        data["close_date"] = date_match[1]
+                    
+                    # Extract issue size
+                    size_match = re.search(r'₹?\s*([\d,]+)\s*(?:Cr|crore)', context, re.I)
+                    if size_match:
+                        data["issue_size"] = f"₹{size_match.group(1)} Cr"
+                    
+                    break
+            
+            return data if data else None
+        
+        # If API response is JSON
+        try:
+            json_data = response.json()
+            
+            # Search through the IPO list
+            if isinstance(json_data, list):
+                for ipo in json_data:
+                    if isinstance(ipo, dict):
+                        ipo_name = str(ipo.get('companyName', '')).upper()
+                        ipo_symbol = str(ipo.get('symbol', '')).upper()
+                        
+                        if symbol.upper() in ipo_symbol or company.upper() in ipo_name:
+                            data = {}
+                            
+                            # Extract price band
+                            if 'priceband' in ipo or 'priceBand' in ipo:
+                                price_band = ipo.get('priceband') or ipo.get('priceBand')
+                                if price_band:
+                                    data["price_band"] = str(price_band).strip()
+                            
+                            # Extract lot size
+                            if 'lotSize' in ipo or 'lotsize' in ipo:
+                                lot = ipo.get('lotSize') or ipo.get('lotsize')
+                                try:
+                                    data["lot_size"] = int(lot)
+                                except:
+                                    pass
+                            
+                            # Extract dates
+                            if 'openDate' in ipo:
+                                data["open_date"] = ipo.get('openDate')
+                            if 'closeDate' in ipo:
+                                data["close_date"] = ipo.get('closeDate')
+                            
+                            # Extract issue size
+                            if 'issueSize' in ipo:
+                                data["issue_size"] = ipo.get('issueSize')
+                            
+                            # Determine status
+                            status = str(ipo.get('status', '')).lower()
+                            if 'open' in status:
+                                data["status"] = "Open"
+                            elif 'upcoming' in status or 'forthcoming' in status:
+                                data["status"] = "Upcoming"
+                            elif 'closed' in status:
+                                data["status"] = "Closed"
+                            
+                            return data
+            
+            return None
+        except:
+            return None
+            
+    except Exception as e:
+        return None
+
+
+def _fetch_from_zerodha(symbol: str, company: str) -> dict | None:
+    """
+    Fetch IPO data from Zerodha IPO page.
+    https://zerodha.com/ipo/
+    """
+    try:
+        url = "https://zerodha.com/ipo/"
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+        }
+        
+        response = requests.get(url, headers=headers, timeout=10)
+        if response.status_code != 200:
+            return None
+        
+        soup = BeautifulSoup(response.text, 'html.parser')
+        data = {}
+        
+        # Get full page content for searching
+        page_text = soup.get_text()
+        
+        # Check if company name or symbol appears
+        if company.upper() in page_text.upper() or symbol.upper() in page_text.upper():
+            
+            # Search in all text content near the company/symbol
+            # Find sections containing the IPO
+            all_text = page_text
+            
+            # Extract price band more broadly
+            # Look for pattern like "144-152" or "₹144 to ₹152" near company name
+            lines = all_text.split('\n')
+            for i, line in enumerate(lines):
+                if symbol.upper() in line.upper() or company.upper() in line.upper():
+                    # Check this line and next few lines for data
+                    context = '\n'.join(lines[max(0, i-2):min(len(lines), i+10)])
+                    
+                    # Price band
+                    price_match = re.search(r'₹?\s*(\d{2,4})\s*[-–to]+\s*₹?\s*(\d{2,4})', context)
+                    if price_match and not data.get("price_band"):
+                        lower = int(price_match.group(1))
+                        upper = int(price_match.group(2))
+                        # Sanity check - price should be between 10 and 10000
+                        if 10 <= lower <= 10000 and 10 <= upper <= 10000 and upper > lower:
+                            data["price_band"] = f"{lower}-{upper}"
+                    
+                    # Lot size (typically 50-200 for most IPOs)
+                    lot_match = re.search(r'\b(\d+)\s*(?:shares?|lots?|units?)\b', context, re.I)
+                    if lot_match and not data.get("lot_size"):
+                        lot_val = int(lot_match.group(1))
+                        if 10 <= lot_val <= 500:
+                            data["lot_size"] = lot_val
+                    
+                    # Status
+                    if re.search(r'\bopen\b|\bsubscribe\b', context, re.I):
+                        data["status"] = "Open"
+                    elif re.search(r'\bupcoming\b|\bsoon\b', context, re.I):
+                        data["status"] = "Upcoming"
+                    elif re.search(r'\bclosed?\b|\bended\b', context, re.I):
+                        data["status"] = "Closed"
+                    
+                    # Dates (open/close)
+                    date_pattern = r'(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{4})'
+                    dates = re.findall(date_pattern, context, re.I)
+                    if len(dates) >= 2:
+                        data["open_date"] = f"{dates[0][0]} {dates[0][1]} {dates[0][2]}"
+                        data["close_date"] = f"{dates[1][0]} {dates[1][1]} {dates[1][2]}"
+                    
+                    break
+        
+        return data if data else None
+    except Exception as e:
+        return None
 
 
 def _fetch_generic_ipo_data(symbol: str, company: str) -> dict | None:
@@ -69,7 +277,7 @@ def _fetch_generic_ipo_data(symbol: str, company: str) -> dict | None:
         return None
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False)
 def fetch_ipo_details(symbol: str, company: str) -> dict:
     """
     Fetch comprehensive IPO details from multiple sources.
@@ -107,7 +315,25 @@ def fetch_ipo_details(symbol: str, company: str) -> dict:
     sources_attempted = []
     
     try:
-        # Source 1: Generic IPO data aggregator
+        # Source 1: NSE India (most reliable for Indian IPOs)
+        data_nse = _fetch_from_nse(symbol, company)
+        if data_nse:
+            data.update(data_nse)
+            sources_attempted.append("nse")
+    except Exception as e:
+        pass
+    
+    try:
+        # Source 2: Zerodha IPO (good secondary source)
+        data_zerodha = _fetch_from_zerodha(symbol, company)
+        if data_zerodha:
+            data.update(data_zerodha)
+            sources_attempted.append("zerodha")
+    except Exception as e:
+        pass
+    
+    try:
+        # Source 3: Generic IPO data aggregator
         data_generic = _fetch_generic_ipo_data(symbol, company)
         if data_generic:
             data.update(data_generic)
@@ -116,7 +342,7 @@ def fetch_ipo_details(symbol: str, company: str) -> dict:
         pass
     
     try:
-        # Source 2: MoneyControl IPO
+        # Source 4: MoneyControl IPO
         data_mc = _fetch_from_moneycontrol(symbol, company)
         if data_mc:
             data.update(data_mc)
@@ -125,7 +351,7 @@ def fetch_ipo_details(symbol: str, company: str) -> dict:
         pass
     
     try:
-        # Source 3: InvestorGain (for GMP)
+        # Source 5: InvestorGain (for GMP)
         data_gmp = _fetch_gmp_investorgain(symbol, company)
         if data_gmp:
             data.update(data_gmp)
@@ -134,7 +360,7 @@ def fetch_ipo_details(symbol: str, company: str) -> dict:
         pass
     
     try:
-        # Source 4: Chittorgarh (for subscription and details)
+        # Source 6: Chittorgarh (for subscription and details)
         data_ch = _fetch_from_chittorgarh(symbol, company)
         if data_ch:
             data.update(data_ch)
@@ -350,7 +576,7 @@ def _fetch_from_chittorgarh(symbol: str, company: str) -> dict | None:
 
 
 # Mock data function for testing (remove when real scrapers are implemented)
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False)
 def get_mock_ipo_data(symbol: str, company: str) -> dict:
     """
     Return mock IPO data for testing.
