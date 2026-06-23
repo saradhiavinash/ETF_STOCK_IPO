@@ -266,19 +266,11 @@ with tab3:
         )
     else:
         rows_ipo = []
-        using_mock_data = False
         
         for ipo in sheet_ipos:
             try:
-                # Try to fetch real data, fallback to mock if fetching fails
+                # Fetch real IPO data only (no mock fallback)
                 data = fetch_ipo_details(ipo["symbol"], ipo["company"])
-                # If no real data was fetched, use mock as fallback
-                if not data.get("_fetched_real_data", False):
-                    data = get_mock_ipo_data(ipo["symbol"], ipo["company"])
-                    using_mock_data = True
-                    data["_is_mock"] = True
-                else:
-                    data["_is_mock"] = False
                 analysis = analyze_ipo(data)
                 
                 rows_ipo.append({
@@ -331,9 +323,7 @@ with tab3:
             
             df_display_ipo = df_ipos.drop(columns=["_analysis", "_data"], errors="ignore")
             
-            # Show warning if using mock data
-            if using_mock_data:
-                st.info("ℹ️ **Note**: Some IPO data is currently simulated (fetching from live sources may take time to implement for all IPOs). Real-time data will be fetched when available from IPO listing websites.")
+            st.info("ℹ️ **Data Sources**: Attempting to fetch live IPO data from MoneyControl, InvestorGain, Chittorgarh & IPO listing sites. Fields showing '—' indicate data not yet available from these sources.")
             
             styled_ipo = (
                 df_display_ipo.style
